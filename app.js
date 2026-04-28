@@ -3,7 +3,7 @@
 // No build step needed. Add .md files to Drive → refresh → done.
 
 const DRIVE_FOLDER_ID = '1udV9C2PrFeoNOjbr59MfR0VSDUmDGcIU';
-const DRIVE_API_KEY = 'AIzaSyB4wm_ZRYhXO83EBAUo51wTSHJTY4CCrks';
+const DRIVE_API_KEY = 'AIzaSyCEHUT7sgoFW6ZGCsr21uyJ3oNgDj269qE';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 
 // SVG icon templates
