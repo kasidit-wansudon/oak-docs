@@ -24,17 +24,17 @@ const ICONS = {
 let currentDoc = null;
 let DOCS = [];
 let contentCache = {};
+const START = { html: '', title: document.title };
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async () => {
+  START.html = document.getElementById('markdownBody').innerHTML;
   initThemeToggle();
   initMobileMenu();
   initScrollTop();
   setupMarkedRenderer();
-  await loadFileList();
-
-  loadFromHash();
   window.addEventListener('hashchange', loadFromHash);
+  await loadFileList();
 });
 
 // Open the document named in the address (Thai names arrive percent-encoded)
@@ -42,7 +42,37 @@ function loadFromHash() {
   let id = window.location.hash.slice(1);
   try { id = decodeURIComponent(id); } catch (err) { /* keep the raw text */ }
   const doc = DOCS.find(d => d.id === id);
-  if (doc) loadDoc(doc);
+  if (doc) return loadDoc(doc);
+  if (id && currentDoc) return; // a link inside the open document
+
+  // Back at the start, or a link to a document that is not in the folder (any more)
+  currentDoc = null;
+  markActive();
+  document.title = START.title;
+  if (id && DOCS.length) showMessage('ไม่พบเอกสารนี้', 'เอกสารอาจถูกย้ายหรือเปลี่ยนชื่อ เลือกเอกสารอื่นจากเมนูได้');
+  else document.getElementById('markdownBody').innerHTML = START.html;
+}
+
+// The page of the document area when there is no document to show
+function showMessage(title, text, retry) {
+  var body = document.getElementById('markdownBody');
+  body.innerHTML = '<div class="welcome" role="alert"><h1></h1><p></p></div>';
+  body.querySelector('h1').textContent = title;
+  body.querySelector('p').textContent = text;
+  if (!retry) return;
+  var btn = document.createElement('button');
+  btn.className = 'retry';
+  btn.textContent = 'ลองใหม่';
+  btn.addEventListener('click', retry);
+  body.firstChild.appendChild(btn);
+}
+
+function markActive() {
+  document.querySelectorAll('.nav-item').forEach(function(item) {
+    var on = item.dataset.id === currentDoc;
+    item.classList.toggle('active', on);
+    if (on) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
+  });
 }
 
 // Fetch file list from Google Drive API
@@ -55,7 +85,7 @@ async function loadFileList() {
       + '?q=%27' + DRIVE_FOLDER_ID + '%27+in+parents'
       + '&fields=files(id,name,mimeType,modifiedTime,size)'
       + '&orderBy=name'
-      + '&pageSize=100'
+      + '&pageSize=1000'
       + '&key=' + DRIVE_API_KEY;
 
     const resp = await fetch(url);
@@ -75,9 +105,11 @@ async function loadFileList() {
     buildNav();
   } catch (err) {
     console.error('Failed to load file list:', err);
-    nav.innerHTML = '<div style="padding:1rem;color:var(--color-text-muted);font-size:var(--text-sm)">'
-      + 'ไม่สามารถโหลดรายการไฟล์ได้<br><small>' + err.message + '</small></div>';
+    nav.innerHTML = '<div class="message">โหลดรายการไม่ได้</div>';
+    showMessage('ไม่สามารถโหลดรายการเอกสารได้', 'ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', loadFileList);
+    return;
   }
+  loadFromHash();
 }
 
 // Generate human-readable title from filename
@@ -141,7 +173,7 @@ function buildNav() {
   nav.innerHTML = '';
 
   if (DOCS.length === 0) {
-    nav.innerHTML = '<div style="padding:1rem;color:var(--color-text-muted);font-size:var(--text-sm)">ไม่พบเอกสาร</div>';
+    nav.innerHTML = '<div class="message">ไม่พบเอกสาร</div>';
     return;
   }
 
@@ -160,14 +192,21 @@ function buildNav() {
   });
 }
 
+function showDocument(body, md) {
+  body.innerHTML = marked.parse(md);
+  // Wide code and tables scroll on their own: let the keyboard reach them. Name the boxes of task lists.
+  body.querySelectorAll('pre, .table-wrapper').forEach(function(el) { el.tabIndex = 0; });
+  body.querySelectorAll('li > input, li > p > input').forEach(function(box) { box.setAttribute('aria-label', box.parentNode.textContent.trim()); });
+  body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 // Load document content from Google Drive
 async function loadDoc(doc) {
   if (currentDoc === doc.id) return;
   currentDoc = doc.id;
 
-  document.querySelectorAll('.nav-item').forEach(function(item) {
-    item.classList.toggle('active', item.dataset.id === doc.id);
-  });
+  markActive();
+  document.title = doc.title + ' — Oak Docs';
 
   window.location.hash = doc.id;
 
@@ -177,8 +216,7 @@ async function loadDoc(doc) {
   try {
     // Check cache first
     if (contentCache[doc.driveId]) {
-      body.innerHTML = marked.parse(contentCache[doc.driveId]);
-      body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showDocument(body, contentCache[doc.driveId]);
       return;
     }
 
@@ -192,12 +230,12 @@ async function loadDoc(doc) {
     contentCache[doc.driveId] = md;
     if (currentDoc !== doc.id) return; // another document was opened meanwhile
 
-    body.innerHTML = marked.parse(md);
-    body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showDocument(body, md);
   } catch (err) {
     if (currentDoc !== doc.id) return;
     currentDoc = null; // allow another try
-    body.innerHTML = '<div class="welcome"><h1>ไม่สามารถโหลดเอกสารได้</h1><p>' + err.message + '</p></div>';
+    console.error('Failed to load document:', err);
+    showMessage('ไม่สามารถโหลดเอกสารได้', 'ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', function() { loadDoc(doc); });
   }
 }
 
@@ -205,6 +243,7 @@ async function loadDoc(doc) {
 function initThemeToggle() {
   var toggles = document.querySelectorAll('[data-theme-toggle]');
   var theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  try { theme = localStorage.getItem('theme') || theme; } catch (err) { /* storage switched off */ }
   document.documentElement.setAttribute('data-theme', theme);
   updateToggleIcons(theme);
 
@@ -213,6 +252,7 @@ function initThemeToggle() {
       theme = theme === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', theme);
       updateToggleIcons(theme);
+      try { localStorage.setItem('theme', theme); } catch (err) { /* storage switched off */ }
     });
   });
 }
@@ -222,7 +262,7 @@ function updateToggleIcons(theme) {
   var moon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   document.querySelectorAll('[data-theme-toggle]').forEach(function(t) {
     t.innerHTML = theme === 'dark' ? sun : moon;
-    t.setAttribute('aria-label', 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode');
+    t.setAttribute('aria-label', theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด');
   });
 }
 
@@ -233,8 +273,14 @@ function initMobileMenu() {
   var overlay = document.getElementById('sidebarOverlay');
 
   toggle.addEventListener('click', function() {
-    sidebar.classList.toggle('open');
-    overlay.classList.toggle('open');
+    var open = sidebar.classList.toggle('open');
+    overlay.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', open);
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape' || !sidebar.classList.contains('open')) return;
+    closeMobileMenu();
+    toggle.focus();
   });
 
   overlay.addEventListener('click', closeMobileMenu);
@@ -243,13 +289,14 @@ function initMobileMenu() {
 function closeMobileMenu() {
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarOverlay').classList.remove('open');
+  document.getElementById('menuToggle').setAttribute('aria-expanded', 'false');
 }
 
 // Scroll to top
 function initScrollTop() {
   var btn = document.createElement('button');
   btn.className = 'scroll-top';
-  btn.setAttribute('aria-label', 'Scroll to top');
+  btn.setAttribute('aria-label', 'กลับขึ้นบนสุด');
   btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="18 15 12 9 6 15"/></svg>';
   btn.addEventListener('click', function() { window.scrollTo({ top: 0, behavior: 'smooth' }); });
   document.body.appendChild(btn);

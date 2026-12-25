@@ -2,7 +2,7 @@
 
 A small reader for my own Markdown notes, online at https://docs.kasion.dev. Plain HTML, CSS and JavaScript, no build step.
 
-The page asks Google Drive for the `.md` files in one public folder and shows them with [marked](https://marked.js.org). Adding or removing a file in that folder changes the site at the next reload.
+The page asks Google Drive for the `.md` files in one public folder and shows them with [marked](https://marked.js.org), which lies next to the page (`marked-15.0.12.min.js`, MIT). Adding or removing a file in that folder changes the site at the next reload.
 
 **Everything in that folder is public.** Anybody can read it, so private notes must not go there.
 
@@ -23,4 +23,11 @@ At the top of `app.js`:
 
 ## Publish
 
-GitHub Pages publishes the branch `master` by itself after every push. There are no automated tests.
+GitHub Pages publishes the branch `master` by itself after every push. `package.json` is only there for the tests.
+
+## Test
+
+```bash
+npm ci
+npm test    # Node 22.22 or newer; the real page in jsdom with a pretended Google Drive
+```
