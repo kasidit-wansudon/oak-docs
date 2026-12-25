@@ -33,13 +33,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupMarkedRenderer();
   await loadFileList();
 
-  // Load from URL hash
-  const hash = window.location.hash.slice(1);
-  if (hash) {
-    const doc = DOCS.find(d => d.id === hash);
-    if (doc) loadDoc(doc);
-  }
+  loadFromHash();
+  window.addEventListener('hashchange', loadFromHash);
 });
+
+// Open the document named in the address (Thai names arrive percent-encoded)
+function loadFromHash() {
+  let id = window.location.hash.slice(1);
+  try { id = decodeURIComponent(id); } catch (err) { /* keep the raw text */ }
+  const doc = DOCS.find(d => d.id === id);
+  if (doc) loadDoc(doc);
+}
 
 // Fetch file list from Google Drive API
 async function loadFileList() {
@@ -146,7 +150,8 @@ function buildNav() {
     btn.className = 'nav-item';
     btn.dataset.id = doc.id;
     var icon = ICONS[doc.icon] || ICONS.file;
-    btn.innerHTML = icon + '<span>' + doc.title + '</span>';
+    btn.innerHTML = icon + '<span></span>';
+    btn.querySelector('span').textContent = doc.title;
     btn.addEventListener('click', function() {
       loadDoc(doc);
       closeMobileMenu();
@@ -185,10 +190,13 @@ async function loadDoc(doc) {
 
     // Cache it
     contentCache[doc.driveId] = md;
+    if (currentDoc !== doc.id) return; // another document was opened meanwhile
 
     body.innerHTML = marked.parse(md);
     body.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
+    if (currentDoc !== doc.id) return;
+    currentDoc = null; // allow another try
     body.innerHTML = '<div class="welcome"><h1>ไม่สามารถโหลดเอกสารได้</h1><p>' + err.message + '</p></div>';
   }
 }
